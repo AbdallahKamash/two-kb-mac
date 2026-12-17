@@ -133,3 +133,166 @@ private func expect(
     #expect(router.update(clicked, now: 0) == [])
     expect(router.key(key(1, .known(mac)), now: 1), .hold, [.focus(wA)])
 }
+
+// MARK: Failures and uncertainty
+
+/// Types one key on the Razer at `start` and lets both attempts to focus time out.
+private func failSwitch(_ router: inout Router, id: UInt64, at start: Int) -> [Effect] {
+    _ = router.key(key(id, .known(razer)), now: start)
+    _ = router.tick(now: start + 600)
+    return router.tick(now: start + 1200)
+}
+
+@Test func retriesOnceThenDropsAndWarns() {
+    var router = Router(environment: environment())
+    _ = router.key(key(1, .known(razer)), now: 0)
+    #expect(router.nextDeadline == 600)
+    #expect(router.tick(now: 599) == [])
+    #expect(router.tick(now: 600) == [.focus(wB)])
+    #expect(router.tick(now: 1200) == [.discard([1]), .beep, .problem(.switchFailed(razer))])
+}
+
+@Test func nextKeyTriesAgainAfterFailure() {
+    var router = Router(environment: environment())
+    _ = failSwitch(&router, id: 1, at: 0)
+    expect(router.key(key(2, .known(razer)), now: 2000), .hold, [.focus(wB)])
+}
+
+@Test func threeFailuresPauseTheBinding() {
+    var router = Router(environment: environment())
+    _ = failSwitch(&router, id: 1, at: 0)
+    _ = failSwitch(&router, id: 2, at: 2000)
+    #expect(failSwitch(&router, id: 3, at: 4000) == [
+        .discard([3]), .beep, .problem(.switchFailed(razer)), .problem(.bindingPaused(razer)),
+    ])
+    expect(router.key(key(4, .known(razer)), now: 6000), .pass)
+}
+
+@Test func successResetsFailureCount() {
+    var router = Router(environment: environment())
+    _ = failSwitch(&router, id: 1, at: 0)
+    _ = failSwitch(&router, id: 2, at: 2000)
+    _ = router.key(key(3, .known(razer)), now: 4000)
+    _ = router.focusConfirmed(wB, now: 4050)
+    _ = router.replayObserved(3, now: 4051)
+    _ = router.update(environment(), now: 4100)
+    _ = failSwitch(&router, id: 4, at: 5000)
+    expect(router.key(key(5, .known(razer)), now: 7000), .hold, [.focus(wB)])
+}
+
+@Test func resumeRestoresAPausedBinding() {
+    var router = Router(environment: environment())
+    for (id, start) in [(1, 0), (2, 2000), (3, 4000)] as [(UInt64, Int)] {
+        _ = failSwitch(&router, id: id, at: start)
+    }
+    router.resume(razer)
+    expect(router.key(key(4, .known(razer)), now: 6000), .hold, [.focus(wB)])
+}
+
+@Test func failureKeepsTheOtherKeyboardsKeys() {
+    var router = Router(environment: environment())
+    _ = router.key(key(1, .known(razer)), now: 0)
+    _ = router.key(key(2, .known(mac)), now: 5)
+    _ = router.tick(now: 600)
+    #expect(router.tick(now: 1200) == [
+        .discard([1]), .beep, .problem(.switchFailed(razer)), .replay([2]),
+    ])
+}
+
+@Test func failureStillDeliversModifierChanges() {
+    var router = Router(environment: environment())
+    _ = router.key(key(1, .known(razer)), now: 0)
+    _ = router.key(key(2, .known(razer), .modifiers), now: 5)
+    _ = router.tick(now: 600)
+    #expect(router.tick(now: 1200) == [
+        .discard([1]), .beep, .problem(.switchFailed(razer)), .replay([2]),
+    ])
+}
+
+@Test func noWindowDropsAndBeeps() {
+    var empty = environment()
+    empty.targets[b] = .noWindow
+    var router = Router(environment: empty)
+    expect(router.key(key(1, .known(razer)), now: 0), .hold, [.checkOverlay])
+    #expect(router.overlayResult(isActive: false, now: 5) == [
+        .discard([1]), .beep, .problem(.noWindow(b)),
+    ])
+}
+
+@Test func unansweredOverlayCheckCountsAsNoOverlay() {
+    var empty = environment()
+    empty.targets[b] = .noWindow
+    var router = Router(environment: empty)
+    _ = router.key(key(1, .known(razer)), now: 0)
+    #expect(router.tick(now: 600) == [.discard([1]), .beep, .problem(.noWindow(b))])
+}
+
+@Test func overlayReceivesHeldKeys() {
+    var router = Router(environment: environment())
+    _ = router.key(key(1, .known(razer)), now: 0)
+    #expect(router.overlayResult(isActive: true, now: 5) == [.replay([1])])
+}
+
+@Test func overlayReceivesKeysWhenDisplayHasNoWindow() {
+    var empty = environment()
+    empty.targets[b] = .noWindow
+    var router = Router(environment: empty)
+    _ = router.key(key(1, .known(razer)), now: 0)
+    #expect(router.overlayResult(isActive: true, now: 5) == [.replay([1])])
+}
+
+@Test func unidentifiedKeyWaitsThenPasses() {
+    var router = Router(environment: environment())
+    expect(router.key(key(1, .awaiting), now: 0), .hold)
+    #expect(router.nextDeadline == 20)
+    #expect(router.tick(now: 20) == [.replay([1])])
+}
+
+@Test func lateIdentificationRoutes() {
+    var router = Router(environment: environment())
+    _ = router.key(key(1, .awaiting), now: 0)
+    #expect(router.identified(1, as: .known(razer), now: 10) == [.focus(wB)])
+}
+
+@Test func unidentifiedKeyJoinsHeldKeys() {
+    var router = Router(environment: environment())
+    _ = router.key(key(1, .known(razer)), now: 0)
+    expect(router.key(key(2, .unknown), now: 5), .hold)
+    #expect(router.focusConfirmed(wB, now: 50) == [.replay([1, 2])])
+}
+
+@Test func pausingDropsHeldKeys() {
+    var router = Router(environment: environment())
+    _ = router.key(key(1, .known(razer)), now: 0)
+    var off = environment()
+    off.isActive = false
+    #expect(router.update(off, now: 10) == [.discard([1])])
+    #expect(router.nextDeadline == nil)
+    expect(router.key(key(2, .known(razer)), now: 20), .pass)
+}
+
+@Test func targetDisappearingMidSwitch() {
+    var router = Router(environment: environment())
+    _ = router.key(key(1, .known(razer)), now: 0)
+    let next = WindowRef(pid: 3, token: 3)
+    var changed = environment()
+    changed.targets[b] = .window(next)
+    #expect(router.update(changed, now: 300) == [.focus(next)])
+    #expect(router.nextDeadline == 900)
+}
+
+@Test func unrelatedUpdateMidSwitchDoesNotRestartIt() {
+    var router = Router(environment: environment())
+    _ = router.key(key(1, .known(razer)), now: 0)
+    #expect(router.update(environment(), now: 300) == [])
+    #expect(router.nextDeadline == 600)
+}
+
+@Test func lateConfirmationOfAnOldTargetIsIgnored() {
+    var router = Router(environment: environment())
+    _ = router.key(key(1, .known(razer)), now: 0)
+    var changed = environment()
+    changed.targets[b] = .window(WindowRef(pid: 3, token: 3))
+    _ = router.update(changed, now: 10)
+    #expect(router.focusConfirmed(wB, now: 20) == [])
+}
