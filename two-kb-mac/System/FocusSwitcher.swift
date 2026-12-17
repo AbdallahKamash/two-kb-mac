@@ -1,0 +1,84 @@
+import ApplicationServices
+import Foundation
+
+/// Moves keyboard focus to a window and reports when it has really arrived.
+nonisolated final class FocusSwitcher: @unchecked Sendable {
+    enum Result: Equatable, Sendable {
+        case confirmed(WindowRef)
+        /// Spotlight, a launcher or an open menu is taking the keys, so focus was left alone.
+        case overlay
+    }
+
+    private static let pollInterval = 0.005
+    private static let giveUpAfter = 0.6
+
+    private let queue = DispatchQueue(label: "focus-switcher", qos: .userInteractive)
+    private let lock = NSLock()
+    private var generation = 0
+
+    /// Calls back only on success or an overlay. The router handles silence as a timeout.
+    func focus(_ window: WindowRef, completion: @escaping @Sendable (Result) -> Void) {
+        let request = nextGeneration()
+        queue.async { [self] in
+            guard isCurrent(request) else { return }
+            if isOverlayActive() { return completion(.overlay) }
+            guard isCurrent(request) else { return }
+            let app = AX.app(window.pid)
+            if let element = AX.window(window.token, of: app) {
+                AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
+                AXUIElementPerformAction(element, kAXRaiseAction as CFString)
+            }
+            AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+
+            let deadline = Date().addingTimeInterval(Self.giveUpAfter)
+            while isCurrent(request), Date() < deadline {
+                if AX.isFrontmost(app), AX.focusedWindow(of: app) == window.token {
+                    return completion(.confirmed(window))
+                }
+                Thread.sleep(forTimeInterval: Self.pollInterval)
+            }
+        }
+    }
+
+    func checkOverlay(completion: @escaping @Sendable (Bool) -> Void) {
+        let request = nextGeneration()
+        queue.async { [self] in
+            guard isCurrent(request) else { return }
+            completion(isOverlayActive())
+        }
+    }
+
+    func cancel() {
+        _ = nextGeneration()
+    }
+
+    private func nextGeneration() -> Int {
+        lock.withLock {
+            generation += 1
+            return generation
+        }
+    }
+
+    private func isCurrent(_ request: Int) -> Bool {
+        lock.withLock { generation == request }
+    }
+
+    /// Checks twice, because the two facts it compares can disagree for a moment while
+    /// one app takes over from another.
+    private func isOverlayActive() -> Bool {
+        guard looksLikeOverlay() else { return false }
+        Thread.sleep(forTimeInterval: 0.01)
+        return looksLikeOverlay()
+    }
+
+    private func looksLikeOverlay() -> Bool {
+        let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system, AX.timeout)
+        guard let app = AX.element(system, kAXFocusedApplicationAttribute) else { return false }
+        AXUIElementSetMessagingTimeout(app, AX.timeout)
+        // A floating panel takes keys without its app becoming frontmost.
+        guard AX.isFrontmost(app) else { return true }
+        guard let focused = AX.element(app, kAXFocusedUIElementAttribute), let role = AX.role(focused) else { return false }
+        return [kAXMenuRole, kAXMenuItemRole, kAXMenuBarItemRole].contains(role)
+    }
+}
