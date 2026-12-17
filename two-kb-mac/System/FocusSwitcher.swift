@@ -1,3 +1,4 @@
+import AppKit
 import ApplicationServices
 import Foundation
 
@@ -71,15 +72,21 @@ nonisolated final class FocusSwitcher: @unchecked Sendable {
         return looksLikeOverlay()
     }
 
+    /// The system-wide "which app has focus" query is not used, because it fails on macOS 27.
     private func looksLikeOverlay() -> Bool {
-        let system = AXUIElementCreateSystemWide()
-        AXUIElementSetMessagingTimeout(system, AX.timeout)
-        guard let app = AX.element(system, kAXFocusedApplicationAttribute) else { return false }
-        AXUIElementSetMessagingTimeout(app, AX.timeout)
-        // A floating panel takes keys without its app becoming frontmost. An app that does not
-        // answer is stuck, not an overlay, and must not be given the other keyboard's keys.
-        guard let isFrontmost = AX.isFrontmost(app) else { return false }
-        guard isFrontmost else { return true }
+        let frontmost = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        if let frontmost, isMenuOpen(in: AX.app(frontmost)) { return true }
+        let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+        let windows = list.compactMap { info -> ScreenWindow? in
+            guard let pid = info[kCGWindowOwnerPID as String] as? Int32, pid != getpid(),
+                  let id = info[kCGWindowNumber as String] as? UInt64,
+                  let layer = info[kCGWindowLayer as String] as? Int else { return nil }
+            return ScreenWindow(pid: pid, id: id, layer: layer)
+        }
+        return Overlay.isActive(windows: windows, frontmost: frontmost) { AX.focusedWindow(of: AX.app($0)) }
+    }
+
+    private func isMenuOpen(in app: AXUIElement) -> Bool {
         guard let focused = AX.element(app, kAXFocusedUIElementAttribute), let role = AX.role(focused) else { return false }
         return [kAXMenuRole, kAXMenuItemRole, kAXMenuBarItemRole].contains(role)
     }
