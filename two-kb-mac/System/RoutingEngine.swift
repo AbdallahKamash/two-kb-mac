@@ -33,6 +33,10 @@ nonisolated final class RoutingEngine: @unchecked Sendable {
     private var lastKeyboard: KeyboardID?
     private var reportsEveryKey = false
     private var switchStarted = 0
+    #if DEBUG
+    private var counts: [String: Int] = [:]
+    private var lastCountLog = 0
+    #endif
 
     // MARK: Control, from the main thread
 
@@ -164,6 +168,9 @@ nonisolated final class RoutingEngine: @unchecked Sendable {
         }
         let (decision, effects) = router.key(key, now: Self.now)
         if decision == .hold { held[key.id] = event.copy() }
+        #if DEBUG
+        if key.kind == .down { count(key.source, decision) }
+        #endif
         apply(effects)
         return decision == .pass ? pass : nil
     }
@@ -229,6 +236,22 @@ nonisolated final class RoutingEngine: @unchecked Sendable {
         event.setIntegerValueField(.eventSourceUserData, value: Self.marker << Self.idBits | Int64(id))
         event.post(tap: .cgSessionEventTap)
     }
+
+    #if DEBUG
+    /// How many presses came from each kind of keyboard and what was decided. Never which keys.
+    private func count(_ source: KeySource, _ decision: Decision) {
+        let origin = switch source {
+        case .known(let keyboard): keyboard.isBuiltIn ? "built-in" : "external"
+        case .unknown: "unknown"
+        case .awaiting: "awaiting"
+        }
+        counts["\(origin) \(decision)", default: 0] += 1
+        guard Self.now - lastCountLog > 2000 else { return }
+        lastCountLog = Self.now
+        let summary = counts.map { "\($0.key) \($0.value)" }.sorted().joined(separator: ", ")
+        Self.log.notice("Presses so far: \(summary, privacy: .public)")
+    }
+    #endif
 
     private func noteUse(of source: KeySource) {
         guard case .known(let keyboard) = source, reportsEveryKey || keyboard != lastKeyboard else { return }
