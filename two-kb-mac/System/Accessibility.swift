@@ -30,8 +30,9 @@ nonisolated enum AX {
         value(element, kAXRoleAttribute) as? String
     }
 
-    static func isFrontmost(_ app: AXUIElement) -> Bool {
-        value(app, kAXFrontmostAttribute) as? Bool == true
+    /// Nil when the app does not answer, which is not the same as "no".
+    static func isFrontmost(_ app: AXUIElement) -> Bool? {
+        value(app, kAXFrontmostAttribute) as? Bool
     }
 
     static func windowID(_ window: AXUIElement) -> UInt64? {

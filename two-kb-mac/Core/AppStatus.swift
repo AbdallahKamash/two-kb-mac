@@ -27,6 +27,8 @@ nonisolated public struct ProblemLog: Equatable, Sendable {
 
     public init() {}
 
+    public var pausedKeyboards: Set<KeyboardID> { Set(paused) }
+
     public var current: Problem? {
         paused.first.map(Problem.bindingPaused) ?? latest
     }
@@ -50,5 +52,27 @@ nonisolated public struct ProblemLog: Equatable, Sendable {
 
     public mutating func resumed(_ keyboard: KeyboardID) {
         paused.removeAll { $0 == keyboard }
+    }
+}
+
+/// Where typing meant for one display goes right now.
+nonisolated public enum DisplayRouting: Equatable, Sendable {
+    case typesIntoWindow
+    case noWindow
+    case noKeyboard
+    case paused
+    case passwordField
+    case waitingForKarabiner
+    case typesNormally
+
+    public static func current(
+        status: AppStatus, keyboards: [KeyboardID], pausedKeyboards: Set<KeyboardID>, hasWindow: Bool
+    ) -> DisplayRouting {
+        if case .karabinerConflict = status { return .waitingForKarabiner }
+        if keyboards.isEmpty { return .noKeyboard }
+        if status == .paused || status == .needsPermission { return .paused }
+        if status == .secureInput { return .passwordField }
+        if pausedKeyboards.isSuperset(of: keyboards) { return .typesNormally }
+        return hasWindow ? .typesIntoWindow : .noWindow
     }
 }

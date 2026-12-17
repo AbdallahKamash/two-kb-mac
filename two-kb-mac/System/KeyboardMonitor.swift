@@ -118,6 +118,8 @@ nonisolated final class KeyboardMonitor: @unchecked Sendable {
         let element = IOHIDValueGetElement(value)
         guard IOHIDElementGetUsagePage(element) == UInt32(kHIDPage_KeyboardOrKeypad),
               (4...0xDF).contains(IOHIDElementGetUsage(element)),
+              // Caps Lock arrives as a modifier change, so no key-down would ever claim it.
+              IOHIDElementGetUsage(element) != UInt32(kHIDUsage_KeyboardCapsLock),
               IOHIDValueGetIntegerValue(value) == 1,
               let registryID = Self.registryID(of: IOHIDElementGetDevice(element)) else { return }
         let now = DispatchTime.now().uptimeNanoseconds

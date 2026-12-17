@@ -32,7 +32,7 @@ nonisolated final class FocusSwitcher: @unchecked Sendable {
 
             let deadline = Date().addingTimeInterval(Self.giveUpAfter)
             while isCurrent(request), Date() < deadline {
-                if AX.isFrontmost(app), AX.focusedWindow(of: app) == window.token {
+                if AX.isFrontmost(app) == true, AX.focusedWindow(of: app) == window.token {
                     return completion(.confirmed(window))
                 }
                 Thread.sleep(forTimeInterval: Self.pollInterval)
@@ -76,8 +76,10 @@ nonisolated final class FocusSwitcher: @unchecked Sendable {
         AXUIElementSetMessagingTimeout(system, AX.timeout)
         guard let app = AX.element(system, kAXFocusedApplicationAttribute) else { return false }
         AXUIElementSetMessagingTimeout(app, AX.timeout)
-        // A floating panel takes keys without its app becoming frontmost.
-        guard AX.isFrontmost(app) else { return true }
+        // A floating panel takes keys without its app becoming frontmost. An app that does not
+        // answer is stuck, not an overlay, and must not be given the other keyboard's keys.
+        guard let isFrontmost = AX.isFrontmost(app) else { return false }
+        guard isFrontmost else { return true }
         guard let focused = AX.element(app, kAXFocusedUIElementAttribute), let role = AX.role(focused) else { return false }
         return [kAXMenuRole, kAXMenuItemRole, kAXMenuBarItemRole].contains(role)
     }

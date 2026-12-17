@@ -59,7 +59,6 @@ nonisolated public struct KeyboardCatalogue: Equatable, Sendable {
         let physical = raw.filter { !$0.isKarabinerVirtual && ($0.isBuiltIn || !$0.isPointer || $0.wasUsed) }
         // One keyboard often has several interfaces, so group them by device.
         let devices = Dictionary(grouping: physical) { Device(model: $0.model, locationID: $0.locationID) }
-        let locationsPerModel = Dictionary(grouping: devices.keys, by: \.model).mapValues(\.count)
         let ordered = devices.sorted { left, right in
             let (a, b) = (left.value[0], right.value[0])
             if a.isBuiltIn != b.isBuiltIn { return a.isBuiltIn }
@@ -67,16 +66,15 @@ nonisolated public struct KeyboardCatalogue: Equatable, Sendable {
         }
 
         var grabbed: [String] = []
-        for (device, interfaces) in ordered {
+        for (_, interfaces) in ordered {
             let first = interfaces[0]
             let name = first.isBuiltIn ? "MacBook keyboard" : first.name
             if interfaces.contains(where: \.isGrabbed) {
                 grabbed.append(name)
                 continue
             }
-            let isDuplicate = locationsPerModel[device.model, default: 0] > 1
             keyboards.append(Keyboard(
-                id: first.id(locationID: isDuplicate ? device.locationID : nil),
+                id: first.id,
                 name: name,
                 registryIDs: Set(interfaces.map(\.registryID))
             ))
@@ -87,7 +85,7 @@ nonisolated public struct KeyboardCatalogue: Equatable, Sendable {
             karabinerConflict = grabbed
         } else if let name = grabbed.first, let first = virtual.first {
             keyboards.append(Keyboard(
-                id: first.id(locationID: nil),
+                id: first.id,
                 name: "\(name) (via Karabiner)",
                 registryIDs: Set(virtual.map(\.registryID))
             ))
@@ -104,7 +102,7 @@ nonisolated private extension RawKeyboard {
         KeyboardCatalogue.Model(vendorID: vendorID, productID: productID, transport: transport)
     }
 
-    func id(locationID: Int?) -> KeyboardID {
+    var id: KeyboardID {
         KeyboardID(
             vendorID: vendorID, productID: productID, transport: transport,
             isBuiltIn: isBuiltIn, locationID: locationID

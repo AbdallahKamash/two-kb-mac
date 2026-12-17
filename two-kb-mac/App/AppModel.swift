@@ -1,3 +1,4 @@
+import Accessibility
 import AppKit
 import Carbon.HIToolbox
 import Observation
@@ -13,6 +14,8 @@ import Observation
     private(set) var isSecureInputOn = false
     private(set) var problems = ProblemLog()
     private(set) var lastUsedKeyboard: KeyboardID?
+    /// Counts presses while setting up, so that pressing the same keyboard again still shows.
+    private(set) var identifications = 0
 
     var isOn: Bool {
         didSet {
@@ -23,7 +26,10 @@ import Observation
 
     /// Either keyboard can operate the setup window, so routing stops while it is in use.
     var isSetupWindowActive = false {
-        didSet { updateRouting() }
+        didSet {
+            engine.setReportsEveryKey(isSetupWindowActive)
+            updateRouting()
+        }
     }
 
     var status: AppStatus {
@@ -63,6 +69,7 @@ import Observation
     // MARK: Actions
 
     func bind(_ keyboard: Keyboard, to display: Display) {
+        if let old = matchedBindings[keyboard.id] { bindings.remove(old.keyboard) }
         bindings.set(KeyboardBinding(
             keyboard: keyboard.id, keyboardName: keyboard.name, display: display.id, displayName: display.name
         ))
@@ -70,13 +77,18 @@ import Observation
     }
 
     func unbind(_ keyboard: KeyboardID) {
-        bindings.remove(keyboard)
+        bindings.remove(matchedBindings[keyboard]?.keyboard ?? keyboard)
         bindingsChanged()
     }
 
     func resume(_ keyboard: KeyboardID) {
         problems.resumed(keyboard)
         engine.resume(keyboard)
+    }
+
+    /// Saved bindings, by the connected keyboard each belongs to.
+    var matchedBindings: [KeyboardID: KeyboardBinding] {
+        bindings.matched(to: keyboards.map(\.id))
     }
 
     func targetAppName(for display: DisplayID) -> String? {
@@ -100,8 +112,9 @@ import Observation
         engine.onCatalogue = { [weak self] catalogue in
             self?.keyboards = catalogue.keyboards
             self?.karabinerConflict = catalogue.karabinerConflict
+            self?.updateRouting()
         }
-        engine.onKeyboardUsed = { [weak self] in self?.lastUsedKeyboard = $0 }
+        engine.onKeyboardUsed = { [weak self] in self?.noteUse(of: $0) }
         engine.onProblem = { [weak self] in self?.problems.report($0) }
         engine.onSwitched = { [weak self] in self?.problems.switched($0) }
     }
@@ -115,6 +128,7 @@ import Observation
         if permissions.allGranted, !isRunning {
             isRunning = engine.start()
             if isRunning {
+                problems = ProblemLog()
                 tracker.start()
                 tracker.setDisplays(displays)
                 engine.update(SystemShortcuts.current())
@@ -142,9 +156,20 @@ import Observation
         let connected = Set(displays.map(\.id))
         engine.update(RouterEnvironment(
             isActive: isOn && !isSetupWindowActive && permissions.allGranted,
-            bindings: Dictionary(bindings.all.map { ($0.keyboard, $0.display) }, uniquingKeysWith: { $1 }),
+            bindings: matchedBindings.mapValues(\.display),
             targets: windows.targets.filter { connected.contains($0.key) },
-            focused: windows.focused
+            focused: windows.focused,
+            focusReadAt: windows.focusReadAt
         ))
+    }
+
+    private func noteUse(of keyboard: KeyboardID) {
+        let isChange = keyboard != lastUsedKeyboard
+        lastUsedKeyboard = keyboard
+        guard isSetupWindowActive else { return }
+        identifications += 1
+        if isChange, let name = keyboards.first(where: { $0.id == keyboard })?.name {
+            AccessibilityNotification.Announcement(name).post()
+        }
     }
 }

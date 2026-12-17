@@ -48,14 +48,17 @@ private struct DisplayScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var keyboards: [SetupState.KeyboardItem] { state.keyboards(on: display.id) }
-    private var isHighlighted: Bool { isDropTarget || (state.isOn && keyboards.contains(where: \.wasJustUsed)) }
+    private var isHighlighted: Bool {
+        state.routing(for: display) == .typesIntoWindow
+            && keyboards.contains { $0.wasJustUsed && !state.pausedKeyboards.contains($0.id) }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(display.name)
                 .font(.headline)
                 .lineLimit(1)
-            Text(purpose)
+            Text(state.routingText(for: display))
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
             Spacer(minLength: 8)
@@ -65,10 +68,8 @@ private struct DisplayScreen: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(nsColor: .quaternarySystemFill), in: shape)
-        .overlay {
-            shape.strokeBorder(isHighlighted ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: isHighlighted ? 2 : 1)
-        }
+        .background(Color(nsColor: isDropTarget ? .secondarySystemFill : .quaternarySystemFill), in: shape)
+        .overlay { shape.strokeBorder(border, lineWidth: isDropTarget || isHighlighted ? 2 : 1) }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isHighlighted)
         .dropDestination(for: String.self) { items, _ in
             guard let keyboard = items.first.flatMap(KeyboardID.init(dragged:)) else { return false }
@@ -81,11 +82,10 @@ private struct DisplayScreen: View {
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 10, style: .continuous) }
 
-    private var purpose: String {
-        if keyboards.isEmpty { return "No keyboard" }
-        if !state.isOn { return "Switching is paused" }
-        guard let app = display.appName else { return "No window to type into" }
-        return "Types into \(app)"
+    /// The accent colour always means the keyboard just used, so a drop target stays neutral.
+    private var border: Color {
+        if isDropTarget { return .primary }
+        return isHighlighted ? .accentColor : Color(nsColor: .separatorColor)
     }
 }
 
@@ -94,9 +94,11 @@ struct KeyboardChip: View {
     var keyboard: SetupState.KeyboardItem
     var state: SetupState
     var actions: SetupActions
+    @State private var isFlashing = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 6) {
             HStack(spacing: 6) {
                 Image(systemName: keyboard.id.isBuiltIn ? "laptopcomputer" : "keyboard")
                     .foregroundStyle(keyboard.wasJustUsed ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
@@ -104,12 +106,18 @@ struct KeyboardChip: View {
                 Text(keyboard.name)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                if keyboard.wasJustUsed {
+                    Text("Last used")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize()
+                }
             }
             .contentShape(Rectangle())
             .draggable(keyboard.id.dragged)
             .accessibilityElement(children: .combine)
-            .accessibilityValue(keyboard.wasJustUsed ? "Last used" : "")
 
+            Divider().frame(height: 16)
             Menu {
                 Picker("Display", selection: selection) {
                     ForEach(state.displays) { Text($0.name).tag(DisplayID?.some($0.id)) }
@@ -120,6 +128,8 @@ struct KeyboardChip: View {
             } label: {
                 Image(systemName: "chevron.down")
                     .imageScale(.small)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
             }
             .menuStyle(.button)
             .buttonStyle(.borderless)
@@ -129,11 +139,20 @@ struct KeyboardChip: View {
             .accessibilityLabel("Display for \(keyboard.name)")
         }
         .padding(.leading, 8)
-        .padding(.trailing, 4)
-        .padding(.vertical, 4)
-        .background(Color(nsColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .padding(.trailing, 2)
+        .frame(minHeight: 26)
+        .background(Color(nsColor: .tertiarySystemFill), in: shape)
+        .background(Color.accentColor.opacity(isFlashing ? 0.35 : 0), in: shape)
+        .overlay { shape.strokeBorder(keyboard.wasJustUsed ? Color.accentColor : .clear, lineWidth: 1.5) }
+        .onChange(of: keyboard.identifications) { _, count in
+            guard count > 0, !reduceMotion else { return }
+            isFlashing = true
+            withAnimation(.easeOut(duration: 0.45)) { isFlashing = false }
+        }
         .help(keyboard.name)
     }
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 6, style: .continuous) }
 
     private var selection: Binding<DisplayID?> {
         Binding { keyboard.missingDisplay == nil ? keyboard.display : nil } set: { actions.bind(keyboard.id, $0) }

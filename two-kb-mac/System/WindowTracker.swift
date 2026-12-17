@@ -1,9 +1,10 @@
 import AppKit
 import ApplicationServices
 
-nonisolated struct WindowSnapshot: Equatable, Sendable {
+nonisolated struct WindowSnapshot: Sendable {
     var targets: [DisplayID: DisplayTarget] = [:]
     var focused: WindowRef?
+    var focusReadAt = Int.min
     /// The app each display's keyboard would type into.
     var appNames: [DisplayID: String] = [:]
 }
@@ -23,7 +24,6 @@ nonisolated final class WindowTracker: @unchecked Sendable {
     private var observers: [pid_t: AXObserver] = [:]
     private var lastUsed: [DisplayID: WindowRef] = [:]
     private var everFocused: Set<WindowRef> = []
-    private var snapshot = WindowSnapshot()
     private var isRefreshQueued = false
 
     @MainActor func start() {
@@ -77,14 +77,16 @@ nonisolated final class WindowTracker: @unchecked Sendable {
     private func refresh() {
         let apps = NSWorkspace.shared.runningApplications.filter { $0.processIdentifier != ownPID }
         let regular = Set(apps.filter { $0.activationPolicy == .regular }.map(\.processIdentifier))
-        let frontmost = NSWorkspace.shared.frontmostApplication?.processIdentifier
 
         var watched = regular
-        if let frontmost, frontmost != ownPID { watched.insert(frontmost) }
+        if let active = NSWorkspace.shared.frontmostApplication?.processIdentifier, active != ownPID { watched.insert(active) }
         for pid in observers.keys where !watched.contains(pid) { stopObserving(pid) }
         for pid in watched where observers[pid] == nil { observe(pid) }
 
+        // Observing can block on a busy app, so read focus only after it.
         var next = WindowSnapshot()
+        next.focusReadAt = RoutingEngine.now
+        let frontmost = NSWorkspace.shared.frontmostApplication?.processIdentifier
         if let frontmost, frontmost != ownPID, let id = AX.focusedWindow(of: AX.app(frontmost)) {
             let ref = WindowRef(pid: frontmost, token: id)
             next.focused = ref
@@ -106,10 +108,8 @@ nonisolated final class WindowTracker: @unchecked Sendable {
             }
         }
 
-        guard next != snapshot else { return }
-        snapshot = next
         DispatchQueue.main.async { [self] in
-            MainActor.assumeIsolated { onChange?(next) }
+            MainActor.assumeIsolated { [next] in onChange?(next) }
         }
     }
 
@@ -119,15 +119,16 @@ nonisolated final class WindowTracker: @unchecked Sendable {
         let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
         return list.compactMap { info in
             guard let pid = info[kCGWindowOwnerPID as String] as? pid_t, pid != ownPID,
-                  info[kCGWindowLayer as String] as? Int == 0,
                   let number = info[kCGWindowNumber as String] as? UInt64,
                   let bounds = info[kCGWindowBounds as String] as? NSDictionary,
                   let frame = CGRect(dictionaryRepresentation: bounds),
                   info[kCGWindowAlpha as String] as? Double ?? 1 > 0 else { return nil }
             let ref = WindowRef(pid: pid, token: number)
-            // Background helpers own invisible windows, so trust theirs only once used.
-            let isOrdinary = everFocused.contains(ref)
-                || (regular.contains(pid) && frame.width > 80 && frame.height > 80)
+            // Dialogs and panels sit above layer 0, and background helpers own invisible windows,
+            // so both count only once they have had focus.
+            let isDocumentWindow = info[kCGWindowLayer as String] as? Int == 0
+                && regular.contains(pid) && frame.width > 80 && frame.height > 80
+            let isOrdinary = isDocumentWindow || everFocused.contains(ref)
             return WindowInfo(
                 ref: ref, appName: info[kCGWindowOwnerName as String] as? String ?? "App",
                 frame: frame, isVisible: true, isOrdinary: isOrdinary

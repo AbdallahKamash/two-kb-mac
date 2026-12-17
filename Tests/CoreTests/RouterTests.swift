@@ -296,3 +296,36 @@ private func failSwitch(_ router: inout Router, id: UInt64, at start: Int) -> [E
     _ = router.update(changed, now: 10)
     #expect(router.focusConfirmed(wB, now: 20) == [])
 }
+
+// MARK: Out-of-date focus
+
+@Test func focusReadBeforeASwitchCannotUndoIt() {
+    var router = Router(environment: environment())
+    _ = router.key(key(1, .known(razer)), now: 100)
+    _ = router.focusConfirmed(wB, now: 150)
+    _ = router.replayObserved(1, now: 151)
+    var old = environment()
+    old.focusReadAt = 140
+    _ = router.update(old, now: 160)
+    expect(router.key(key(2, .known(mac)), now: 170), .hold, [.focus(wA)])
+}
+
+@Test func focusReadBeforeASwitchDoesNotReplayEarly() {
+    var router = Router(environment: environment())
+    _ = router.key(key(1, .known(razer)), now: 100)
+    var old = environment()
+    old.focused = wB
+    old.focusReadAt = 90
+    #expect(router.update(old, now: 110) == [])
+}
+
+@Test func focusReadAfterASwitchIsBelieved() {
+    var router = Router(environment: environment())
+    _ = router.key(key(1, .known(razer)), now: 100)
+    _ = router.focusConfirmed(wB, now: 150)
+    _ = router.replayObserved(1, now: 151)
+    var fresh = environment()
+    fresh.focusReadAt = 200
+    _ = router.update(fresh, now: 201)
+    expect(router.key(key(2, .known(mac)), now: 210), .pass)
+}

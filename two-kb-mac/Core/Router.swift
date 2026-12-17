@@ -34,15 +34,18 @@ nonisolated public struct RouterEnvironment: Equatable, Sendable {
     /// A disconnected display has no entry.
     public var targets: [DisplayID: DisplayTarget]
     public var focused: WindowRef?
+    /// When `focused` was read, in the router's milliseconds.
+    public var focusReadAt: Int
 
     public init(
         isActive: Bool = false, bindings: [KeyboardID: DisplayID] = [:],
-        targets: [DisplayID: DisplayTarget] = [:], focused: WindowRef? = nil
+        targets: [DisplayID: DisplayTarget] = [:], focused: WindowRef? = nil, focusReadAt: Int = .max
     ) {
         self.isActive = isActive
         self.bindings = bindings
         self.targets = targets
         self.focused = focused
+        self.focusReadAt = focusReadAt
     }
 }
 
@@ -94,6 +97,8 @@ nonisolated public struct Router: Sendable {
     private var held: [Key] = []
     private var failures: [KeyboardID: Int] = [:]
     private var paused: Set<KeyboardID> = []
+    /// Focus read before this moment may describe the window we have just left.
+    private var lastSwitch = Int.min
 
     public init(environment: RouterEnvironment) {
         self.environment = environment
@@ -132,6 +137,7 @@ nonisolated public struct Router: Sendable {
     public mutating func focusConfirmed(_ window: WindowRef, now: Int) -> [Effect] {
         guard case .focusing(window, let keyboard, _, _) = phase else { return [] }
         environment.focused = window
+        lastSwitch = now
         failures[keyboard] = nil
         return processHeld(now: now)
     }
@@ -154,7 +160,9 @@ nonisolated public struct Router: Sendable {
     }
 
     public mutating func update(_ environment: RouterEnvironment, now: Int) -> [Effect] {
+        let knownFocus = self.environment.focused
         self.environment = environment
+        if environment.focusReadAt <= lastSwitch { self.environment.focused = knownFocus }
         guard environment.isActive else { return abandonHeld(now: now) }
         guard let first = held.first else { return [] }
         let next = route(first)
@@ -176,6 +184,7 @@ nonisolated public struct Router: Sendable {
             return identified(id, as: .unknown, now: now)
         case .focusing(let window, let keyboard, let attempt, _) where attempt < Self.maxAttempts:
             phase = .focusing(window, for: keyboard, attempt: attempt + 1, deadline: now + Self.focusLimit)
+            lastSwitch = now
             return [.focus(window)]
         case .focusing(_, let keyboard, _, _):
             var problems = [Problem.switchFailed(keyboard)]
@@ -244,6 +253,7 @@ nonisolated public struct Router: Sendable {
             return []
         case .focus(let window, let keyboard):
             phase = .focusing(window, for: keyboard, attempt: 1, deadline: now + Self.focusLimit)
+            lastSwitch = now
             return [.focus(window)]
         case .noWindow(let display, let keyboard):
             phase = .checkingOverlay(display, for: keyboard, deadline: now + Self.focusLimit)

@@ -27,7 +27,7 @@ struct MenuContent: View {
             if !keyboards.isEmpty {
                 Button(action: openSetup) {
                     Text(keyboards.map(\.name).formatted())
-                    Text("\(display.name), types into \(display.appName ?? "nothing: no window open")")
+                    Text("\(display.name): \(state.routingText(for: display))")
                 }
             }
         }

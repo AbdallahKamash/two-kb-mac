@@ -71,6 +71,7 @@ struct SetupWindow: View {
 
     private var hint: String? {
         if case .karabinerConflict = state.status { return nil }
+        if state.status == .secureInput { return nil }
         return state.keyboards.isEmpty
             ? "No keyboard found. Connect one, or press a key on it."
             : "Press a key on any keyboard to see which one it is. Drag it to a display, or use its menu."
@@ -91,7 +92,6 @@ private struct StatusBanner: View {
                     Text(copy.title).fontWeight(.semibold)
                     if let detail = copy.detail {
                         Text(detail)
-                            .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }

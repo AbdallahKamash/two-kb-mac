@@ -16,6 +16,8 @@ nonisolated extension SystemShortcuts {
             if carbon & optionKey != 0 { modifiers |= Shortcut.option }
             if carbon & controlKey != 0 { modifiers |= Shortcut.control }
             if carbon & shiftKey != 0 { modifiers |= Shortcut.shift }
+            // Carbon's own bit for the Globe key.
+            if carbon & Int(kEventKeyModifierFnMask) != 0 { modifiers |= Shortcut.function }
             return Shortcut(keyCode: UInt16(code), modifiers: modifiers)
         }))
     }

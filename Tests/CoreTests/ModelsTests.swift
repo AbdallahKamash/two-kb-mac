@@ -43,3 +43,42 @@ private func binding(_ keyboard: KeyboardID, _ display: DisplayID) -> KeyboardBi
     let decoded = try JSONDecoder().decode(Bindings.self, from: JSONEncoder().encode(original))
     #expect(decoded == original)
 }
+
+// MARK: Matching saved bindings to connected keyboards
+
+private func twin(_ location: Int?) -> KeyboardID {
+    KeyboardID(vendorID: 1, productID: 1, transport: "USB", isBuiltIn: false, locationID: location)
+}
+
+private func saved(_ pairs: [(KeyboardID, DisplayID)]) -> Bindings {
+    var bindings = Bindings()
+    for (keyboard, display) in pairs { bindings.set(binding(keyboard, display)) }
+    return bindings
+}
+
+@Test func twinsKeepTheirOwnBindings() {
+    let matched = saved([(twin(1), a), (twin(2), b)]).matched(to: [twin(1), twin(2)])
+    #expect(matched.mapValues(\.display) == [twin(1): a, twin(2): b])
+}
+
+@Test func remainingTwinKeepsItsBinding() {
+    let matched = saved([(twin(1), a), (twin(2), b)]).matched(to: [twin(2)])
+    #expect(matched.mapValues(\.display) == [twin(2): b])
+}
+
+@Test func newTwinDoesNotTakeAnExistingBinding() {
+    let matched = saved([(twin(1), a)]).matched(to: [twin(1), twin(2)])
+    #expect(matched.mapValues(\.display) == [twin(1): a])
+}
+
+@Test func singleKeyboardKeepsItsBindingInAnotherPort() {
+    #expect(saved([(twin(1), a)]).matched(to: [twin(5)]).mapValues(\.display) == [twin(5): a])
+}
+
+@Test func bindingSavedWithoutALocationStillMatches() {
+    #expect(saved([(twin(nil), a)]).matched(to: [twin(5)]).mapValues(\.display) == [twin(5): a])
+}
+
+@Test func twoTwinsInNewPortsAreNotGuessed() {
+    #expect(saved([(twin(1), a), (twin(2), b)]).matched(to: [twin(5)]).isEmpty)
+}

@@ -6,7 +6,7 @@ nonisolated public struct KeyboardID: Hashable, Codable, Sendable {
     public var productID: Int
     public var transport: String
     public var isBuiltIn: Bool
-    /// Set only when two identical keyboards need telling apart.
+    /// Where it is plugged in, which tells two identical keyboards apart.
     public var locationID: Int?
 
     public init(vendorID: Int, productID: Int, transport: String, isBuiltIn: Bool, locationID: Int? = nil) {
@@ -15,6 +15,15 @@ nonisolated public struct KeyboardID: Hashable, Codable, Sendable {
         self.transport = transport
         self.isBuiltIn = isBuiltIn
         self.locationID = locationID
+    }
+}
+
+nonisolated private extension KeyboardID {
+    /// The same keyboard, wherever it is plugged in.
+    var model: KeyboardID {
+        var copy = self
+        copy.locationID = nil
+        return copy
     }
 }
 
@@ -67,6 +76,20 @@ nonisolated public struct Bindings: Codable, Equatable, Sendable {
 
     public mutating func remove(_ keyboard: KeyboardID) {
         all.removeAll { $0.keyboard == keyboard }
+    }
+
+    /// The saved binding for each connected keyboard. A keyboard moved to another port keeps
+    /// its binding, unless an identical one makes that a guess.
+    public func matched(to keyboards: [KeyboardID]) -> [KeyboardID: KeyboardBinding] {
+        var matches: [KeyboardID: KeyboardBinding] = [:]
+        for keyboard in keyboards {
+            matches[keyboard] = all.first { $0.keyboard == keyboard } ?? {
+                let sameModel = all.filter { $0.keyboard.model == keyboard.model }
+                let isOnlyOne = keyboards.filter { $0.model == keyboard.model }.count == 1
+                return isOnlyOne && sameModel.count == 1 ? sameModel[0] : nil
+            }()
+        }
+        return matches
     }
 
     public func display(for keyboard: KeyboardID) -> DisplayID? {

@@ -9,6 +9,8 @@ struct SetupState: Equatable {
         /// The bound display's name when that display is not connected.
         var missingDisplay: String?
         var wasJustUsed = false
+        /// Goes up with every press while setting up.
+        var identifications = 0
     }
 
     struct DisplayItem: Equatable, Identifiable {
@@ -25,9 +27,30 @@ struct SetupState: Equatable {
     var keyboards: [KeyboardItem] = []
     /// Bindings whose keyboard is not connected.
     var missingKeyboards: [KeyboardBinding] = []
+    var pausedKeyboards: Set<KeyboardID> = []
 
     func keyboards(on display: DisplayID) -> [KeyboardItem] {
         keyboards.filter { $0.display == display && $0.missingDisplay == nil }
+    }
+
+    func routing(for display: DisplayItem) -> DisplayRouting {
+        .current(
+            status: status, keyboards: keyboards(on: display.id).map(\.id),
+            pausedKeyboards: pausedKeyboards, hasWindow: display.appName != nil
+        )
+    }
+
+    /// The one line that says where typing for a display goes. The menu and the map share it.
+    func routingText(for display: DisplayItem) -> String {
+        switch routing(for: display) {
+        case .typesIntoWindow: "Types into \(display.appName ?? "its window")"
+        case .noWindow: "No window to type into"
+        case .noKeyboard: "No keyboard"
+        case .paused: "Switching is paused"
+        case .passwordField: "Waiting for the password field"
+        case .waitingForKarabiner: "Waiting for Karabiner"
+        case .typesNormally: "Types normally for now"
+        }
     }
 
     var keyboardsWithoutDisplay: [KeyboardItem] {
@@ -54,7 +77,8 @@ struct SetupActions {
 extension AppModel {
     var setupState: SetupState {
         let connected = Set(displays.map(\.id))
-        let present = Set(keyboards.map(\.id))
+        let matched = matchedBindings
+        let matchedKeyboards = Set(matched.values.map(\.keyboard))
         return SetupState(
             status: status,
             isOn: isOn,
@@ -63,14 +87,18 @@ extension AppModel {
                 SetupState.DisplayItem(id: $0.id, name: $0.name, frame: $0.frame, appName: targetAppName(for: $0.id))
             },
             keyboards: keyboards.map { keyboard in
-                let binding = bindings.all.first { $0.keyboard == keyboard.id }
+                let binding = matched[keyboard.id]
                 return SetupState.KeyboardItem(
                     id: keyboard.id, name: keyboard.name, display: binding?.display,
                     missingDisplay: binding.flatMap { connected.contains($0.display) ? nil : $0.displayName },
-                    wasJustUsed: lastUsedKeyboard == keyboard.id
+                    wasJustUsed: lastUsedKeyboard == keyboard.id,
+                    identifications: lastUsedKeyboard == keyboard.id ? identifications : 0
                 )
             },
-            missingKeyboards: bindings.all.filter { !present.contains($0.keyboard) }
+            // During a conflict the keyboards are connected, only hidden behind Karabiner.
+            missingKeyboards: karabinerConflict.isEmpty
+                ? bindings.all.filter { !matchedKeyboards.contains($0.keyboard) } : [],
+            pausedKeyboards: problems.pausedKeyboards
         )
     }
 

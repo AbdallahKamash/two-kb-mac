@@ -49,7 +49,7 @@ enum StateGallery {
             ("6-karabiner", with(.karabinerConflict(["MacBook keyboard", "Razer Ornata V2"])) { $0.keyboards = [] }),
             ("7-secure-input", with(.secureInput)),
             ("8-no-window", with(.problem(.noWindow(monitor))) { $0.displays[1].appName = nil }),
-            ("9-switch-failed", with(.problem(.bindingPaused(razer)))),
+            ("9-switch-failed", with(.problem(.bindingPaused(razer))) { $0.pausedKeyboards = [razer] }),
         ]
     }
 

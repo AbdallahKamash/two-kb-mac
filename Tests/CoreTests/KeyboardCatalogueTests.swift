@@ -26,9 +26,10 @@ private let virtual = raw(20, "Karabiner DriverKit VirtualHIDKeyboard 1.8.0", ve
     #expect(catalogue.keyboards.map(\.id.locationID) == [1, 2])
 }
 
-@Test func singleKeyboardHasNoLocation() {
-    let catalogue = KeyboardCatalogue([raw(1, "Razer", location: 7)])
-    #expect(catalogue.keyboards.map(\.id.locationID) == [nil])
+@Test func unpluggingATwinDoesNotChangeTheOthersIdentity() {
+    let both = KeyboardCatalogue([raw(1, "Razer", location: 1), raw(2, "Razer", location: 2)])
+    let one = KeyboardCatalogue([raw(2, "Razer", location: 2)])
+    #expect(one.keyboards[0].id == both.keyboards[1].id)
 }
 
 @Test func pointerWithKeyboardInterfaceIsHidden() {

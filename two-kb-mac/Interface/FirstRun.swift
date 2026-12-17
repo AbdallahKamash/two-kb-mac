@@ -32,7 +32,6 @@ struct FirstRun: View {
             }
             Text("Turn on Two Keyboards in each list. If it isn’t there, click + and choose it.")
                 .font(.callout)
-                .foregroundStyle(.secondary)
         }
         .frame(maxWidth: 440, alignment: .leading)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

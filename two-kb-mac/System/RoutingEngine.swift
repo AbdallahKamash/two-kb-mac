@@ -27,9 +27,11 @@ nonisolated final class RoutingEngine: @unchecked Sendable {
     private var router = Router(environment: RouterEnvironment())
     private var shortcuts = SystemShortcuts(system: [])
     private var held: [UInt64: CGEvent] = [:]
+    private var pressedKeys = HeldKeys()
     private var lastID: UInt64 = 0
     private var deadlineTimer: CFRunLoopTimer?
     private var lastKeyboard: KeyboardID?
+    private var reportsEveryKey = false
     private var switchStarted = 0
 
     // MARK: Control, from the main thread
@@ -68,6 +70,7 @@ nonisolated final class RoutingEngine: @unchecked Sendable {
         switcher.cancel()
         perform { [self] in
             held = [:]
+            pressedKeys = HeldKeys()
             router = Router(environment: RouterEnvironment())
             monitor.stop(on: runLoop)
             CFMachPortInvalidate(tap)
@@ -95,7 +98,14 @@ nonisolated final class RoutingEngine: @unchecked Sendable {
     /// macOS can turn a tap off, for example across sleep.
     @MainActor func ensureEnabled() {
         guard let tap, !CGEvent.tapIsEnabled(tap: tap) else { return }
-        CGEvent.tapEnable(tap: tap, enable: true)
+        // Done on the engine's thread. If that thread is stuck, the tap must stay off, or every
+        // key would wait for it.
+        perform { CGEvent.tapEnable(tap: tap, enable: true) }
+    }
+
+    /// While setting up, every press identifies its keyboard, not only a change of keyboard.
+    @MainActor func setReportsEveryKey(_ isOn: Bool) {
+        perform { [self] in reportsEveryKey = isOn }
     }
 
     // MARK: The engine's thread
@@ -118,6 +128,7 @@ nonisolated final class RoutingEngine: @unchecked Sendable {
         monitor.onLateSource = { [weak self] id, source in
             guard let self else { return }
             noteUse(of: source)
+            pressedKeys.identified(id: id, as: source)
             apply(router.identified(id, as: source, now: Self.now))
         }
         if let loop { monitor.start(on: loop) }
@@ -138,15 +149,26 @@ nonisolated final class RoutingEngine: @unchecked Sendable {
         }
 
         lastID += 1
-        let key = describe(type, event, id: lastID)
-        if key.kind == .down { noteUse(of: key.source) }
+        let code = UInt16(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode))
+        let key = describe(type, event, code: code, id: lastID)
+        switch key.kind {
+        case .down:
+            noteUse(of: key.source)
+            pressedKeys.pressed(code: code, id: key.id, source: key.source)
+        case .repeat:
+            if pressedKeys.isDropped(code: code) { return nil }
+        case .up:
+            pressedKeys.released(code: code)
+        case .modifiers:
+            break
+        }
         let (decision, effects) = router.key(key, now: Self.now)
         if decision == .hold { held[key.id] = event.copy() }
         apply(effects)
         return decision == .pass ? pass : nil
     }
 
-    private func describe(_ type: CGEventType, _ event: CGEvent, id: UInt64) -> Key {
+    private func describe(_ type: CGEventType, _ event: CGEvent, code: UInt16, id: UInt64) -> Key {
         let kind: Key.Kind = switch type {
         case .keyUp: .up
         case .flagsChanged: .modifiers
@@ -155,14 +177,11 @@ nonisolated final class RoutingEngine: @unchecked Sendable {
         guard kind == .down || kind == .repeat else {
             return Key(id: id, kind: kind, source: .unknown, isSystemShortcut: false)
         }
-        let shortcut = Shortcut(
-            keyCode: UInt16(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode)),
-            modifiers: event.flags.rawValue
-        )
+        var source = monitor.source(of: event, keyID: id, isKeyDown: kind == .down)
+        if source == .unknown, kind == .repeat { source = pressedKeys.source(code: code) }
         return Key(
-            id: id, kind: kind,
-            source: monitor.source(of: event, keyID: id, isKeyDown: kind == .down),
-            isSystemShortcut: shortcuts.contains(shortcut)
+            id: id, kind: kind, source: source,
+            isSystemShortcut: shortcuts.contains(Shortcut(keyCode: code, modifiers: event.flags.rawValue))
         )
     }
 
@@ -177,7 +196,11 @@ nonisolated final class RoutingEngine: @unchecked Sendable {
                     self?.perform { $0.apply($0.router.overlayResult(isActive: isActive, now: Self.now)) }
                 }
             case .replay(let ids): ids.forEach(replay)
-            case .discard(let ids): ids.forEach { held[$0] = nil }
+            case .discard(let ids):
+                for id in ids {
+                    held[id] = nil
+                    pressedKeys.dropped(id: id)
+                }
             case .beep: DispatchQueue.main.async { NSSound.beep() }
             case .problem(let problem): notify { $0.onProblem?(problem) }
             }
@@ -193,7 +216,9 @@ nonisolated final class RoutingEngine: @unchecked Sendable {
         case .confirmed(let window):
             let effects = router.focusConfirmed(window, now: Self.now)
             guard !effects.isEmpty else { return }
-            Self.log.debug("Switched in \(Self.now - self.switchStarted) ms")
+            #if DEBUG
+            Self.log.notice("Switched in \(Self.now - self.switchStarted) ms")
+            #endif
             apply(effects)
             if let keyboard = lastKeyboard { notify { $0.onSwitched?(keyboard) } }
         }
@@ -206,7 +231,7 @@ nonisolated final class RoutingEngine: @unchecked Sendable {
     }
 
     private func noteUse(of source: KeySource) {
-        guard case .known(let keyboard) = source, keyboard != lastKeyboard else { return }
+        guard case .known(let keyboard) = source, reportsEveryKey || keyboard != lastKeyboard else { return }
         lastKeyboard = keyboard
         notify { $0.onKeyboardUsed?(keyboard) }
     }
@@ -227,5 +252,5 @@ nonisolated final class RoutingEngine: @unchecked Sendable {
         DispatchQueue.main.async { [self] in MainActor.assumeIsolated { work(self) } }
     }
 
-    private static var now: Int { Int(DispatchTime.now().uptimeNanoseconds / 1_000_000) }
+    static var now: Int { Int(DispatchTime.now().uptimeNanoseconds / 1_000_000) }
 }

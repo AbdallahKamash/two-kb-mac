@@ -50,3 +50,26 @@ private func status(
     log.resumed(razer)
     #expect(log.current == nil)
 }
+
+// MARK: What each display says
+
+@Test func displayLineAgreesWithTheStatus() {
+    func line(_ status: AppStatus, _ keyboards: [KeyboardID] = [razer], paused: Set<KeyboardID> = [], window: Bool = true) -> DisplayRouting {
+        .current(status: status, keyboards: keyboards, pausedKeyboards: paused, hasWindow: window)
+    }
+    #expect(line(.on) == .typesIntoWindow)
+    #expect(line(.on, window: false) == .noWindow)
+    #expect(line(.on, []) == .noKeyboard)
+    #expect(line(.paused) == .paused)
+    #expect(line(.secureInput) == .passwordField)
+    #expect(line(.karabinerConflict(["A", "B"]), []) == .waitingForKarabiner)
+    #expect(line(.problem(.bindingPaused(razer)), paused: [razer]) == .typesNormally)
+    #expect(line(.problem(.bindingPaused(razer)), [mac, razer], paused: [razer]) == .typesIntoWindow)
+}
+
+@Test func everyPausedKeyboardIsListed() {
+    var log = ProblemLog()
+    log.report(.bindingPaused(razer))
+    log.report(.bindingPaused(mac))
+    #expect(log.pausedKeyboards == [razer, mac])
+}
