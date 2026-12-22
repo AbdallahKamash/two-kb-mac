@@ -35,3 +35,10 @@ swift test
 The routing rules are in `two-kb-mac/Core` and make no system calls. The design is in `docs/superpowers/specs`.
 
 The app uses two undocumented macOS details, so it cannot go on the Mac App Store and a macOS update could break it: the event field that names the sending keyboard, and the link between an Accessibility window and its window number.
+
+## License
+
+Copyright © 2026 Abdallah Kamash. **All rights reserved.**
+
+This code is not open source. You may not use, copy, modify or distribute any
+part of it without written permission from me. See [LICENSE](LICENSE).
