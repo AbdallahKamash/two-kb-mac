@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Reports when its window starts or stops taking keys, and quietly absorbs the letters
-/// pressed there to identify a keyboard. Without this, each one would beep.
+/// Brings its window forward when it opens, reports when it starts or stops taking keys,
+/// and quietly absorbs the letters pressed there to identify a keyboard. Without this, each one would beep.
 struct SetupWindowActivity: NSViewRepresentable {
     var onChange: (Bool) -> Void
 
@@ -24,6 +24,14 @@ struct SetupWindowActivity: NSViewRepresentable {
             super.viewDidMoveToWindow()
             stop()
             guard let window else { return onChange(false) }
+            // The app has no Dock icon, so a setup window behind other windows, or on another
+            // Space, looks like an app that did not open. Bring it to where the person is.
+            window.collectionBehavior.formUnion([.moveToActiveSpace, .fullScreenAuxiliary])
+            DispatchQueue.main.async { [weak window] in
+                guard let window, window.isVisible else { return }
+                NSApp.activate()
+                window.makeKeyAndOrderFront(nil)
+            }
             let center = NotificationCenter.default
             for (name, isActive) in [
                 (NSWindow.didBecomeKeyNotification, true), (NSWindow.didResignKeyNotification, false),

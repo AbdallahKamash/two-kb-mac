@@ -2,6 +2,16 @@
 
 A macOS menu bar app that gives each keyboard its own display. Type on the MacBook keyboard and it goes to the window you last used on the MacBook screen. Type on the external keyboard and it goes to the window you last used on the monitor. No clicking to switch.
 
+## Install
+
+1. Download **Two-Keyboards-Beta-1.zip** from the [releases page](https://github.com/AbdallahKamash/two-keyboards-mac/releases) and unzip it.
+2. Move **Two Keyboards.app** to your Applications folder and open it.
+
+Needs macOS 27.2.1 or later on a Mac with Apple silicon.
+
+> [!NOTE]
+> **Beta builds aren't notarized yet.** The first time you open the app, macOS will block it. Go to **System Settings → Privacy & Security** and click **Open Anyway**. You only need to do this once.
+
 ## Setting up
 
 1. Open the app and allow **Accessibility** and **Input Monitoring** when it asks.
@@ -20,7 +30,7 @@ Pause it at any time from the menu bar. Pausing or quitting gives you normal key
 
 ## Building
 
-Needs macOS 27.2 and Xcode 27.
+Needs macOS 27.2.1 and Xcode 27.
 
 ```bash
 xcodebuild -project two-keyboards-mac.xcodeproj -scheme two-keyboards-mac -destination 'platform=macOS' -derivedDataPath build build
@@ -41,4 +51,5 @@ The app uses two undocumented macOS details, so it cannot go on the Mac App Stor
 Copyright © 2026 Abdallah Kamash. **All rights reserved.**
 
 This code is not open source. You may not use, copy, modify or distribute any
-part of it without written permission from me. See [LICENSE](LICENSE).
+part of it without written permission from me. You are welcome to
+download and use the published releases. See [LICENSE](LICENSE).
