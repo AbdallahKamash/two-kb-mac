@@ -34,32 +34,32 @@
 | Path | Responsibility |
 |---|---|
 | `Package.swift`, `Tests/CoreTests/` | Runs Core tests without an Xcode test target |
-| `two-kb-mac/Core/Models.swift` | Shared value types |
-| `two-kb-mac/Core/Router.swift` | Routing state machine |
-| `two-kb-mac/Core/KeyboardCatalogue.swift` | Raw devices to keyboards; Karabiner conflict |
-| `two-kb-mac/Core/TargetChooser.swift` | Which window a display's keys go to |
-| `two-kb-mac/Core/Shortcuts.swift` | Which shortcuts never switch |
-| `two-kb-mac/Core/AppStatus.swift` | One status for menu, icon and window |
-| `two-kb-mac/System/BindingStore.swift` | Saves bindings in UserDefaults |
-| `two-kb-mac/System/KeyboardMonitor.swift` | IOHIDManager; event to keyboard |
-| `two-kb-mac/System/DisplayMonitor.swift` | Displays and changes |
-| `two-kb-mac/System/WindowTracker.swift` | Last-used window per display |
-| `two-kb-mac/System/FocusSwitcher.swift` | Moves and confirms focus; detects overlays |
-| `two-kb-mac/System/RoutingEngine.swift` | Tap thread; runs the Router |
-| `two-kb-mac/System/Permissions.swift` | Permission state and requests |
-| `two-kb-mac/App/AppModel.swift` | Observable state; joins the parts |
-| `two-kb-mac/App/MyApp.swift`, `two-kb-mac/Interface/` | Menu, setup window, first run |
+| `two-keyboards-mac/Core/Models.swift` | Shared value types |
+| `two-keyboards-mac/Core/Router.swift` | Routing state machine |
+| `two-keyboards-mac/Core/KeyboardCatalogue.swift` | Raw devices to keyboards; Karabiner conflict |
+| `two-keyboards-mac/Core/TargetChooser.swift` | Which window a display's keys go to |
+| `two-keyboards-mac/Core/Shortcuts.swift` | Which shortcuts never switch |
+| `two-keyboards-mac/Core/AppStatus.swift` | One status for menu, icon and window |
+| `two-keyboards-mac/System/BindingStore.swift` | Saves bindings in UserDefaults |
+| `two-keyboards-mac/System/KeyboardMonitor.swift` | IOHIDManager; event to keyboard |
+| `two-keyboards-mac/System/DisplayMonitor.swift` | Displays and changes |
+| `two-keyboards-mac/System/WindowTracker.swift` | Last-used window per display |
+| `two-keyboards-mac/System/FocusSwitcher.swift` | Moves and confirms focus; detects overlays |
+| `two-keyboards-mac/System/RoutingEngine.swift` | Tap thread; runs the Router |
+| `two-keyboards-mac/System/Permissions.swift` | Permission state and requests |
+| `two-keyboards-mac/App/AppModel.swift` | Observable state; joins the parts |
+| `two-keyboards-mac/App/MyApp.swift`, `two-keyboards-mac/Interface/` | Menu, setup window, first run |
 
 Commands used throughout:
 
 - **TEST:** `swift test`
-- **BUILD:** `xcodebuild -project two-kb-mac.xcodeproj -scheme two-kb-mac -destination 'platform=macOS' -derivedDataPath build build`, expecting `** BUILD SUCCEEDED **`
+- **BUILD:** `xcodebuild -project two-keyboards-mac.xcodeproj -scheme two-keyboards-mac -destination 'platform=macOS' -derivedDataPath build build`, expecting `** BUILD SUCCEEDED **`
 
 ---
 
 ### Task 1: Project setup, shared types and saved bindings
 
-**Files:** Create `Package.swift`, `.gitignore`, `Core/Models.swift`, `System/BindingStore.swift`, `Tests/CoreTests/ModelsTests.swift`. Modify `two-kb-mac.xcodeproj/project.xcproj`. Delete the Playgrounds sample from `ContentView.swift`.
+**Files:** Create `Package.swift`, `.gitignore`, `Core/Models.swift`, `System/BindingStore.swift`, `Tests/CoreTests/ModelsTests.swift`. Modify `two-keyboards-mac.xcodeproj/project.xcproj`. Delete the Playgrounds sample from `ContentView.swift`.
 
 **Produces:**
 
@@ -86,7 +86,7 @@ final class BindingStore { init(defaults: UserDefaults = .standard); func load()
 
 - [ ] **Step 1:** `git switch -c feature/two-keyboards`; commit the spec and this plan.
 - [ ] **Step 2:** In `project.xcproj` set `ENABLE_APP_SANDBOX` `NO`, `SDKROOT` `macosx`, `SUPPORTED_PLATFORMS` `macosx`, `PRODUCT_BUNDLE_IDENTIFIER`, `PRODUCT_NAME` and `PRODUCT_MODULE_NAME` as in Global Constraints, and `INFOPLIST_KEY_LSUIElement` `YES`. Remove `INFOPLIST_KEY_UI*` and `TARGETED_DEVICE_FAMILY`. These edits were tried on a copy and build.
-- [ ] **Step 3:** Add `Package.swift` (tools 6.2, macOS 26): target `TwoKeyboardsCore` at `two-kb-mac/Core`, test target `CoreTests` at `Tests/CoreTests`. Ignore `.build/` and `build/`.
+- [ ] **Step 3:** Add `Package.swift` (tools 6.2, macOS 26): target `TwoKeyboardsCore` at `two-keyboards-mac/Core`, test target `CoreTests` at `Tests/CoreTests`. Ignore `.build/` and `build/`.
 - [ ] **Step 4:** Write failing tests, then run TEST and see them fail to compile.
 
 ```swift

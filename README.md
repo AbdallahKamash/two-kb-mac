@@ -23,7 +23,7 @@ Pause it at any time from the menu bar. Pausing or quitting gives you normal key
 Needs macOS 27.2 and Xcode 27.
 
 ```bash
-xcodebuild -project two-kb-mac.xcodeproj -scheme two-kb-mac -destination 'platform=macOS' -derivedDataPath build build
+xcodebuild -project two-keyboards-mac.xcodeproj -scheme two-keyboards-mac -destination 'platform=macOS' -derivedDataPath build build
 ```
 
 Run the routing tests:
@@ -32,7 +32,7 @@ Run the routing tests:
 swift test
 ```
 
-The routing rules are in `two-kb-mac/Core` and make no system calls. The design is in `docs/superpowers/specs`.
+The routing rules are in `two-keyboards-mac/Core` and make no system calls. The design is in `docs/superpowers/specs`.
 
 The app uses two undocumented macOS details, so it cannot go on the Mac App Store and a macOS update could break it: the event field that names the sending keyboard, and the link between an Accessibility window and its window number.
 

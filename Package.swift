@@ -6,7 +6,7 @@ let package = Package(
     name: "TwoKeyboardsCore",
     platforms: [.macOS(.v26)],
     targets: [
-        .target(name: "TwoKeyboardsCore", path: "two-kb-mac/Core"),
+        .target(name: "TwoKeyboardsCore", path: "two-keyboards-mac/Core"),
         .testTarget(name: "CoreTests", dependencies: ["TwoKeyboardsCore"], path: "Tests/CoreTests"),
     ]
 )

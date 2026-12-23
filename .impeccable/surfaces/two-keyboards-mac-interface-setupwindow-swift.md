@@ -1,7 +1,7 @@
 ---
 version: 1
-slug: "two-kb-mac-interface-setupwindow-swift"
-primary_target: "two-kb-mac/Interface/SetupWindow.swift"
+slug: "two-keyboards-mac-interface-setupwindow-swift"
+primary_target: "two-keyboards-mac/Interface/SetupWindow.swift"
 related_targets: []
 ---
 

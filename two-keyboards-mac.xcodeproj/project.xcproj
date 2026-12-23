@@ -11,20 +11,20 @@
     ],
   },
   "files": [
-    { "kind": "folder", "path": "two-kb-mac", "target-membership": [ "two-kb-mac" ] },
+    { "kind": "folder", "path": "two-keyboards-mac", "target-membership": [ "two-keyboards-mac" ] },
     {
       "kind": "group",
       "name": "Products",
       "children": [
-        { "path": "<PRODUCTS>/two-kb-mac.app", "id": "000000000000000000000120", "type": "wrapper.application", "index": false },
+        { "path": "<PRODUCTS>/two-keyboards-mac.app", "id": "000000000000000000000120", "type": "wrapper.application", "index": false },
       ],
     },
   ],
   "targets": [
     {
-      "name": "two-kb-mac",
+      "name": "two-keyboards-mac",
       "id": "000000000000000100000000",
-      "product": "Products/two-kb-mac.app",
+      "product": "Products/two-keyboards-mac.app",
       "product-type": "application",
       "build-phases": [
         "compile-sources",
