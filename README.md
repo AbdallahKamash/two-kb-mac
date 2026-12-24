@@ -6,7 +6,7 @@ A macOS menu bar app that gives each keyboard its own display. Type on the MacBo
 
 ## Install
 
-1. Download **Two-Keyboards-Beta-1.zip** from the [releases page](https://github.com/kmshiii/two-keyboards-mac/releases) and unzip it.
+1. Download **Two-Keyboards-Beta-2.zip** from the [releases page](https://github.com/kmshiii/two-keyboards-mac/releases) and unzip it.
 2. Move **Two Keyboards.app** to your Applications folder and open it.
 
 Needs macOS 27.2.1 or later on a Mac with Apple silicon.
