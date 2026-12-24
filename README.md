@@ -2,6 +2,8 @@
 
 A macOS menu bar app that gives each keyboard its own display. Type on the MacBook keyboard and it goes to the window you last used on the MacBook screen. Type on the external keyboard and it goes to the window you last used on the monitor. No clicking to switch.
 
+**[See Two Keyboards in my portfolio](https://abdallah.ly/work/two-keyboards)**, with screenshots and how it works.
+
 ## Install
 
 1. Download **Two-Keyboards-Beta-1.zip** from the [releases page](https://github.com/kmshiii/two-keyboards-mac/releases) and unzip it.
@@ -48,8 +50,6 @@ The app uses two undocumented macOS details, so it cannot go on the Mac App Stor
 
 ## License
 
-Copyright © 2026 Abdallah Kamash. **All rights reserved.**
+Two Keyboards is open source under the [MIT License](LICENSE). You're welcome to use, change and share the code, as long as you keep the copyright notice.
 
-This code is not open source. You may not use, copy, modify or distribute any
-part of it without written permission from me. You are welcome to
-download and use the published releases. See [LICENSE](LICENSE).
+One friendly request: if you plan to use most of the code to make something similar, please ask me first at [me@abdallah.ly](mailto:me@abdallah.ly). It's a courtesy, not a condition of the license, and I'd love to see what you're making.
