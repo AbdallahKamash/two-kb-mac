@@ -28,3 +28,18 @@ private let windows = [
     let document = ScreenWindow(pid: 4, id: 40, layer: 0)
     #expect(Overlay.candidates(windows: windows + [panel, document], frontmost: notes) == [spotlight, menuBar])
 }
+
+/// An alert or floating panel on the other display is where the keys should go, not something in the way.
+@Test func theWindowBeingSwitchedToIsNotAnOverlay() {
+    let alert = ScreenWindow(pid: 4, id: 40, layer: 8)
+    let focused: (Int32) -> UInt64? = { $0 == 4 ? 40 : nil }
+    #expect(Overlay.isActive(windows: windows + [alert], frontmost: notes, focusedWindow: focused))
+    #expect(!Overlay.isActive(windows: windows + [alert], frontmost: notes, target: 40, focusedWindow: focused))
+}
+
+@Test func spotlightStillCountsWhileSwitchingToAnAlert() {
+    let alert = ScreenWindow(pid: 4, id: 40, layer: 8)
+    #expect(Overlay.isActive(windows: windows + [alert], frontmost: notes, target: 40) {
+        [4: 40, spotlight: 20][$0]
+    })
+}

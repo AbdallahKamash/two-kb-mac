@@ -18,10 +18,12 @@ nonisolated public enum Overlay {
         Set(windows.filter { $0.layer > 0 && $0.pid != frontmost }.map(\.pid))
     }
 
+    /// `target` is the window about to get focus. It may float itself, as alerts and panels do.
     public static func isActive(
-        windows: [ScreenWindow], frontmost: Int32?, focusedWindow: (Int32) -> UInt64?
+        windows: [ScreenWindow], frontmost: Int32?, target: UInt64? = nil, focusedWindow: (Int32) -> UInt64?
     ) -> Bool {
-        candidates(windows: windows, frontmost: frontmost).contains { pid in
+        let windows = windows.filter { $0.id != target }
+        return candidates(windows: windows, frontmost: frontmost).contains { pid in
             guard let focused = focusedWindow(pid) else { return false }
             return windows.contains { $0.pid == pid && $0.id == focused && $0.layer > 0 }
         }
